@@ -1,8 +1,9 @@
 # Submission package — Contribution 1 of 2, week of 8 Dec 2026 (Mon–Sun UTC)
 
-Status: DEPLOYED + PUBLISHED — FORM FILLED 8 Dec 2026 in the user's
-Portal session (all fields valid, Submit enabled); awaiting the user's
-reCAPTCHA + Submit click.
+Status: SUBMITTED 8 Dec 2026 — PENDING REVIEW (steward queue).
+Submission ID cefb81ab… · My Submissions shows 1 result, evidence
+2 items, contribution date + submitted date Dec 8, 2026.
+Weekly progress: 1/2.
 Deployed 8 Dec 2026 on GenLayer Studio (studionet, chain 61999) via
 `genlayer deploy --wallet browser`, signed by the author's own Rabby
 wallet. Consensus status: ACCEPTED. Verified onchain: deployer ==
