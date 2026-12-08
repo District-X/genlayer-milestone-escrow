@@ -1,6 +1,8 @@
 # Submission package — Contribution 1 of 2, week of 8 Dec 2026 (Mon–Sun UTC)
 
-Status: DEPLOYED + PUBLISHED — NOT yet submitted.
+Status: DEPLOYED + PUBLISHED — FORM FILLED 8 Dec 2026 in the user's
+Portal session (all fields valid, Submit enabled); awaiting the user's
+reCAPTCHA + Submit click.
 Deployed 8 Dec 2026 on GenLayer Studio (studionet, chain 61999) via
 `genlayer deploy --wallet browser`, signed by the author's own Rabby
 wallet. Consensus status: ACCEPTED. Verified onchain: deployer ==
@@ -25,7 +27,11 @@ the author's own wallet; integration test before production use.
 
 - Evidence items:
   1. GitHub repo — https://github.com/District-X/genlayer-milestone-escrow
-  2. GenLayer Studio contract — 0x4f7b8380f96d98DA6Af4442DA0D49df6B54d298a
+  2. GenLayer Explorer contract — https://explorer-studio.genlayer.com/address/0x4f7b8380f96d98DA6Af4442DA0D49df6B54d298a
+     (Form note 8 Dec: a raw address under type "GenLayer Studio
+     Contract" was REJECTED by the Portal form — that type demands a
+     studio.genlayer.com URL. The Explorer address URL under type
+     "GenLayer Explorer Contract" was accepted and auto-detected.)
      Deploy tx: 0x0d184d1c297b128c7b6d41b288751ca526faaebd0409d7a9ed1c28c5457b2757
      Deployer: 0xE652dB539508F19AE0D2A62aFE66476bA1394cD0 (author's Rabby)
 
