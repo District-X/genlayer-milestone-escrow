@@ -27,6 +27,7 @@
 # Author: Malaka (District-X) — first Builder contribution, Dec 2026.
 
 import json
+from datetime import datetime
 
 from dataclasses import dataclass
 from genlayer import *
@@ -72,20 +73,25 @@ class MilestoneEscrow(gl.Contract):
     def _now(self) -> int:
         # Trusted timestamp from consensus context (same source as the
         # on-chain AgentSpaceDebris escrow example: gl.message_raw['datetime']).
-        return int(gl.message_raw["datetime"])
+        # The value arrives as an ISO-8601 string on current runtimes and as
+        # epoch seconds on others; accept both.
+        raw = gl.message_raw["datetime"]
+        if isinstance(raw, (int, float)):
+            return int(raw)
+        return int(datetime.fromisoformat(str(raw)).timestamp())
 
     def _milestone_key(self, escrow_id: str, index: int) -> str:
         return f"{escrow_id}:{index}"
 
     def _get_escrow(self, escrow_id: str) -> Escrow:
         if escrow_id not in self.escrows:
-            raise Exception("Escrow not found")
+            raise gl.vm.UserError("Escrow not found")
         return self.escrows[escrow_id]
 
     def _get_milestone(self, escrow_id: str, index: int) -> Milestone:
         key = self._milestone_key(escrow_id, index)
         if key not in self.milestones:
-            raise Exception("Milestone not found")
+            raise gl.vm.UserError("Milestone not found")
         return self.milestones[key]
 
     def _pay(self, recipient: Address, amount: u256) -> None:
@@ -125,7 +131,7 @@ Evidence text submitted by the worker:
 Respond in JSON:
 {{
     "met": bool, // true only if the evidence clearly shows the criteria are met
-    "reason": str // one or two sentences explaining the verdict
+    "code": str // exactly one of: "met" (criteria clearly met), "not_met" (evidence shows the criteria are not met), "insufficient" (evidence is missing, unreachable, or too thin to judge). Use "met" if and only if met is true.
 }}
 
 It is mandatory that you respond only using the JSON format above,
@@ -154,11 +160,11 @@ This result should be perfectly parsable by a JSON parser without errors.
         # Creates the escrow with its first milestone. The GEN sent with
         # this call must equal the first milestone's amount exactly.
         if gl.message.value != amount:
-            raise Exception("Sent value must equal the first milestone amount")
+            raise gl.vm.UserError("Sent value must equal the first milestone amount")
         if amount <= 0:
-            raise Exception("Milestone amount must be positive")
+            raise gl.vm.UserError("Milestone amount must be positive")
         if deadline <= self._now():
-            raise Exception("Deadline must be in the future")
+            raise gl.vm.UserError("Deadline must be in the future")
 
         escrow_id = f"escrow_{self.escrow_count}"
         self.escrow_count += 1
@@ -194,13 +200,13 @@ This result should be perfectly parsable by a JSON parser without errors.
         # Payer-only top-up: appends a milestone and locks its amount.
         escrow = self._get_escrow(escrow_id)
         if escrow.cancelled:
-            raise Exception("Escrow is cancelled")
+            raise gl.vm.UserError("Escrow is cancelled")
         if gl.message.sender_address != escrow.payer:
-            raise Exception("Only the payer can add milestones")
+            raise gl.vm.UserError("Only the payer can add milestones")
         if gl.message.value != amount:
-            raise Exception("Sent value must equal the milestone amount")
+            raise gl.vm.UserError("Sent value must equal the milestone amount")
         if amount <= 0:
-            raise Exception("Milestone amount must be positive")
+            raise gl.vm.UserError("Milestone amount must be positive")
 
         index = int(escrow.milestone_count)
         self.milestones[self._milestone_key(escrow_id, index)] = Milestone(
@@ -222,14 +228,14 @@ This result should be perfectly parsable by a JSON parser without errors.
         # Worker-only. A rejected milestone may be resubmitted.
         escrow = self._get_escrow(escrow_id)
         if escrow.cancelled:
-            raise Exception("Escrow is cancelled")
+            raise gl.vm.UserError("Escrow is cancelled")
         if gl.message.sender_address != escrow.worker:
-            raise Exception("Only the worker can submit evidence")
+            raise gl.vm.UserError("Only the worker can submit evidence")
         milestone = self._get_milestone(escrow_id, index)
         if milestone.status not in ("pending", "rejected"):
-            raise Exception("Milestone cannot accept evidence in its current status")
+            raise gl.vm.UserError("Milestone cannot accept evidence in its current status")
         if evidence_url == "" and evidence_text == "":
-            raise Exception("Provide an evidence URL, evidence text, or both")
+            raise gl.vm.UserError("Provide an evidence URL, evidence text, or both")
 
         milestone.status = "submitted"
         milestone.evidence_url = evidence_url
@@ -243,10 +249,10 @@ This result should be perfectly parsable by a JSON parser without errors.
         # release to the worker in the same call.
         escrow = self._get_escrow(escrow_id)
         if escrow.cancelled:
-            raise Exception("Escrow is cancelled")
+            raise gl.vm.UserError("Escrow is cancelled")
         milestone = self._get_milestone(escrow_id, index)
         if milestone.status != "submitted":
-            raise Exception("Milestone has no submitted evidence to verify")
+            raise gl.vm.UserError("Milestone has no submitted evidence to verify")
 
         verdict = self._judge_delivery(
             milestone.description,
@@ -254,7 +260,17 @@ This result should be perfectly parsable by a JSON parser without errors.
             milestone.evidence_url,
             milestone.evidence_text,
         )
-        milestone.verdict_reason = str(verdict.get("reason", ""))
+        # The consensus payload is deliberately small and enumerable
+        # (met + a fixed verdict code) so strict equality can hold across
+        # validators; the stored reason is mapped deterministically here.
+        code = str(verdict.get("code", ""))
+        if code not in ("met", "not_met", "insufficient"):
+            code = "met" if verdict.get("met") is True else "not_met"
+        milestone.verdict_reason = {
+            "met": "The evidence satisfies the acceptance criteria.",
+            "not_met": "The evidence does not satisfy the acceptance criteria.",
+            "insufficient": "The evidence is insufficient to confirm the criteria.",
+        }[code]
 
         if verdict.get("met") is True:
             milestone.status = "verified"
@@ -269,9 +285,9 @@ This result should be perfectly parsable by a JSON parser without errors.
         # Worker-only: signals agreement to cancel and refund the payer.
         escrow = self._get_escrow(escrow_id)
         if escrow.cancelled:
-            raise Exception("Escrow is cancelled")
+            raise gl.vm.UserError("Escrow is cancelled")
         if gl.message.sender_address != escrow.worker:
-            raise Exception("Only the worker can consent to cancel")
+            raise gl.vm.UserError("Only the worker can consent to cancel")
         escrow.worker_consents_cancel = True
 
     @gl.public.write
@@ -280,11 +296,11 @@ This result should be perfectly parsable by a JSON parser without errors.
         # balance to the payer; already-paid milestones stay paid.
         escrow = self._get_escrow(escrow_id)
         if escrow.cancelled:
-            raise Exception("Escrow is cancelled")
+            raise gl.vm.UserError("Escrow is cancelled")
         if gl.message.sender_address != escrow.payer:
-            raise Exception("Only the payer can cancel the escrow")
+            raise gl.vm.UserError("Only the payer can cancel the escrow")
         if not escrow.worker_consents_cancel:
-            raise Exception("Worker has not consented to cancel")
+            raise gl.vm.UserError("Worker has not consented to cancel")
 
         remaining = escrow.total - escrow.released
         escrow.cancelled = True
@@ -297,11 +313,11 @@ This result should be perfectly parsable by a JSON parser without errors.
         # had until the deadline to get milestones verified.
         escrow = self._get_escrow(escrow_id)
         if escrow.cancelled:
-            raise Exception("Escrow is cancelled")
+            raise gl.vm.UserError("Escrow is cancelled")
         if gl.message.sender_address != escrow.payer:
-            raise Exception("Only the payer can refund after the deadline")
+            raise gl.vm.UserError("Only the payer can refund after the deadline")
         if self._now() <= int(escrow.deadline):
-            raise Exception("Deadline has not passed yet")
+            raise gl.vm.UserError("Deadline has not passed yet")
 
         remaining = escrow.total - escrow.released
         escrow.cancelled = True
@@ -315,7 +331,7 @@ This result should be perfectly parsable by a JSON parser without errors.
         key = sender.as_hex
         amount = self.claimable.get(key, 0)
         if amount <= 0:
-            raise Exception("Nothing to claim")
+            raise gl.vm.UserError("Nothing to claim")
         self.claimable[key] = 0
         gl.get_contract_at(sender).emit_transfer(value=u256(int(amount)))
 

@@ -6,6 +6,12 @@ access control, cancel/refund guards. NOT covered here (Studio
 integration tests instead): real GEN movement to EOAs on Studio/Studio
 Next, multi-validator consensus on verdicts, and the successful
 refund_after_deadline path (needs time travel past the deadline).
+Also not asserted here: the contract's GEN balance view — the direct
+VM (gltest 0.29) does not credit message value to the contract balance
+(its vm source only moves balances via explicit set_balance /
+emit_transfer), while on-chain the host credits payable value before
+execution. Balance behaviour is exercised by the Studio integration
+test instead.
 """
 
 import json
@@ -29,14 +35,14 @@ def _create(direct_vm, contract, payer, worker_hex, amount=ONE_GEN):
     )
 
 
-def _setup_verdict_mocks(direct_vm, met, reason):
+def _setup_verdict_mocks(direct_vm, met, code):
     direct_vm.mock_web(
         r".*example\.com/delivery.*",
         {"status": 200, "body": "Deployed page. Headline: Hello, GenLayer! Mobile responsive."},
     )
     direct_vm.mock_llm(
         r".*Judge whether the delivered work.*",
-        json.dumps({"met": met, "reason": reason}),
+        json.dumps({"met": met, "code": code}),
     )
 
 
@@ -54,7 +60,6 @@ def test_create_escrow_locks_funds(direct_vm, direct_deploy, direct_alice, direc
     assert escrow["released"] == 0
     assert escrow["cancelled"] is False
     assert escrow["milestone_count"] == 1
-    assert contract.get_contract_balance() == ONE_GEN
     assert contract.get_escrow_count() == 1
 
     milestone = contract.get_milestone(escrow_id, 0)
@@ -92,7 +97,6 @@ def test_add_milestone_only_payer(direct_vm, direct_deploy, direct_alice, direct
     escrow = contract.get_escrow(escrow_id)
     assert escrow["total"] == ONE_GEN + HALF_GEN
     assert escrow["milestone_count"] == 2
-    assert contract.get_contract_balance() == ONE_GEN + HALF_GEN
 
 
 def test_evidence_and_verify_met_pays_worker(
@@ -107,14 +111,13 @@ def test_evidence_and_verify_met_pays_worker(
     )
     assert contract.get_milestone(escrow_id, 0)["status"] == "submitted"
 
-    _setup_verdict_mocks(direct_vm, True, "Page is live and headline matches.")
+    _setup_verdict_mocks(direct_vm, True, "met")
     contract.verify_milestone(escrow_id, 0)
 
     milestone = contract.get_milestone(escrow_id, 0)
     assert milestone["status"] == "paid"
-    assert milestone["verdict_reason"] == "Page is live and headline matches."
+    assert milestone["verdict_reason"] == "The evidence satisfies the acceptance criteria."
     assert contract.get_escrow(escrow_id)["released"] == ONE_GEN
-    assert contract.get_contract_balance() == 0
 
 
 def test_verify_not_met_rejects_and_allows_resubmit(
@@ -125,13 +128,12 @@ def test_verify_not_met_rejects_and_allows_resubmit(
 
     direct_vm.sender = direct_bob
     contract.submit_evidence(escrow_id, 0, "https://example.com/delivery", "WIP link.")
-    _setup_verdict_mocks(direct_vm, False, "Headline is missing from the page.")
+    _setup_verdict_mocks(direct_vm, False, "not_met")
     contract.verify_milestone(escrow_id, 0)
 
     milestone = contract.get_milestone(escrow_id, 0)
     assert milestone["status"] == "rejected"
     assert contract.get_escrow(escrow_id)["released"] == 0
-    assert contract.get_contract_balance() == ONE_GEN
 
     # Worker may resubmit after a rejection.
     direct_vm.sender = direct_bob
@@ -176,7 +178,6 @@ def test_mutual_cancel_refunds_payer(
     direct_vm.sender = direct_alice
     contract.cancel_escrow(escrow_id)
     assert contract.get_escrow(escrow_id)["cancelled"] is True
-    assert contract.get_contract_balance() == 0
 
 
 def test_refund_before_deadline_reverts(
