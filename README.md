@@ -67,3 +67,13 @@ signed by the user's wallet — never by an agent key.
 MIT. Author: Malaka (District-X), December 2026. Built as the first artifact
 for the GenLayer Builder 2-contributions/week target — artifact first,
 publication as evidence only after it exists (anti-idea-execution rule).
+
+## Deployment — GenLayer Studio (studionet, chain 61999)
+
+- Contract: `0x4f7b8380f96d98DA6Af4442DA0D49df6B54d298a`
+- Deploy tx: `0x0d184d1c297b128c7b6d41b288751ca526faaebd0409d7a9ed1c28c5457b2757`
+- Deployer: `0xE652dB539508F19AE0D2A62aFE66476bA1394cD0` (author's own wallet,
+  signed in Rabby via `genlayer deploy --wallet browser`)
+- Date: 8 Dec 2026 — consensus status ACCEPTED
+- Verified onchain at deploy: `get_escrow_count() == 0`,
+  `get_contract_balance() == 0`
