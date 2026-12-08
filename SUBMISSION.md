@@ -12,7 +12,7 @@ get_contract_balance() == 0.
 - Category: Intelligent Contracts (0–500 PTS)
 - Title: MilestoneEscrow — LLM-verified milestone escrow primitive
 - Contribution date: 2026-12-08
-- Notes (≤1,000 chars — draft below, 519 chars):
+- Notes (≤1,000 chars — draft below, 569 chars):
 
 MilestoneEscrow: a reusable GenLayer primitive that locks GEN against
 milestones and releases payment only when an LLM verdict — reached by
