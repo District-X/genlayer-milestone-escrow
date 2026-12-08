@@ -9,7 +9,7 @@ NOT yet submitted. Deploy + publish + submit each need the user's go-ahead
 - Category: Intelligent Contracts (0–500 PTS)
 - Title: MilestoneEscrow — LLM-verified milestone escrow primitive
 - Contribution date: (date of deploy, to fill in)
-- Notes (≤1,000 chars — draft below, 589 chars):
+- Notes (≤1,000 chars — draft below, 519 chars):
 
 MilestoneEscrow: a reusable GenLayer primitive that locks GEN against
 milestones and releases payment only when an LLM verdict — reached by
