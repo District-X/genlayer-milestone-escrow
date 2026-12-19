@@ -263,16 +263,23 @@ This result should be perfectly parsable by a JSON parser without errors.
         # The consensus payload is deliberately small and enumerable
         # (met + a fixed verdict code) so strict equality can hold across
         # validators; the stored reason is mapped deterministically here.
+        met = verdict.get("met")
         code = str(verdict.get("code", ""))
-        if code not in ("met", "not_met", "insufficient"):
-            code = "met" if verdict.get("met") is True else "not_met"
+        if not isinstance(met, bool) or code not in (
+            "met",
+            "not_met",
+            "insufficient",
+        ):
+            raise gl.vm.UserError("Malformed verdict")
+        if met is not (code == "met"):
+            raise gl.vm.UserError("Inconsistent verdict")
         milestone.verdict_reason = {
             "met": "The evidence satisfies the acceptance criteria.",
             "not_met": "The evidence does not satisfy the acceptance criteria.",
             "insufficient": "The evidence is insufficient to confirm the criteria.",
         }[code]
 
-        if verdict.get("met") is True:
+        if met:
             milestone.status = "verified"
             self._pay(escrow.worker, milestone.amount)
             milestone.status = "paid"

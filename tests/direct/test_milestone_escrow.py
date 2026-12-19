@@ -196,3 +196,29 @@ def test_claim_with_nothing_reverts(direct_vm, direct_deploy, direct_alice):
     direct_vm.sender = direct_alice
     with direct_vm.expect_revert("Nothing to claim"):
         contract.claim()
+
+
+def test_inconsistent_verdict_reverts(direct_vm, direct_deploy, direct_alice, direct_bob):
+    # Steward feedback 16 Dec 2026: {"met": true, "code": "not_met"} must
+    # be rejected before settlement, never paid.
+    contract = direct_deploy("contracts/milestone_escrow.py")
+    escrow_id = _create(direct_vm, contract, direct_alice, to_hex(direct_bob))
+    direct_vm.sender = direct_bob
+    contract.submit_evidence(escrow_id, 0, "https://example.com/delivery", "Done.")
+    _setup_verdict_mocks(direct_vm, True, "not_met")
+    direct_vm.sender = direct_alice
+    with direct_vm.expect_revert("Inconsistent verdict"):
+        contract.verify_milestone(escrow_id, 0)
+    milestone = contract.get_milestone(escrow_id, 0)
+    assert milestone["status"] != "paid"
+
+
+def test_malformed_verdict_reverts(direct_vm, direct_deploy, direct_alice, direct_bob):
+    contract = direct_deploy("contracts/milestone_escrow.py")
+    escrow_id = _create(direct_vm, contract, direct_alice, to_hex(direct_bob))
+    direct_vm.sender = direct_bob
+    contract.submit_evidence(escrow_id, 0, "https://example.com/delivery", "Done.")
+    _setup_verdict_mocks(direct_vm, True, "unknown_code")
+    direct_vm.sender = direct_alice
+    with direct_vm.expect_revert("Malformed verdict"):
+        contract.verify_milestone(escrow_id, 0)
